@@ -162,6 +162,7 @@ pub fn run() {
                 // Stop every MCP server (and its process tree) before teardown.
                 if let Some(state) = app.try_state::<AppState>() {
                     state.services.mcp.shutdown();
+                    state.services.native.sandbox().shutdown();
                 }
             }
         });
@@ -219,6 +220,12 @@ fn start(app: &mut tauri::App) -> Result<(), StartupError> {
     );
     // Bring up enabled MCP servers in the background; status flows via mcp-changed.
     state.services.mcp.autoconnect();
+    // Only now that startup can't fail: what this starts is cleaned up on exit through the
+    // managed state.
+    state
+        .services
+        .native
+        .warm_network(&state.services.settings.get().native_tools);
     app.manage(state);
     // Agent schedules: catch up on runs missed while closed/asleep, then keep ticking.
     scheduler::spawn(app.handle().clone());
