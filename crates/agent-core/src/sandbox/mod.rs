@@ -41,7 +41,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
@@ -203,6 +203,17 @@ pub trait SandboxBackend: Send + Sync {
     fn network_resolves_names(&self) -> bool {
         false
     }
+    /// Whether a killed app can leave folders behind that `sweep_homes` and `sweep_checks`
+    /// remove. Without it, callers skip both, and the work of finding the homes.
+    fn leaves_folders(&self) -> bool {
+        false
+    }
+    /// Removes what commands left in `homes` when their app was killed before it could. Only
+    /// for home folders no command was using at `before`, and only what's older than that.
+    fn sweep_homes(&self, _homes: &[PathBuf], _before: SystemTime) {}
+    /// Removes the test folders of `probe` and `probe_network` calls whose process ended
+    /// before they did.
+    fn sweep_checks(&self) {}
 }
 
 /// A confined command, ready for the runner.
@@ -423,6 +434,21 @@ impl Sandbox {
     /// [`SandboxBackend::network_resolves_names`]). Only meaningful with network.
     pub fn network_resolves_names(&self) -> bool {
         self.backend.network_resolves_names()
+    }
+
+    /// See [`SandboxBackend::leaves_folders`].
+    pub fn leaves_folders(&self) -> bool {
+        self.backend.leaves_folders()
+    }
+
+    /// See [`SandboxBackend::sweep_homes`].
+    pub fn sweep_homes(&self, homes: &[PathBuf], before: SystemTime) {
+        self.backend.sweep_homes(homes, before);
+    }
+
+    /// See [`SandboxBackend::sweep_checks`].
+    pub fn sweep_checks(&self) {
+        self.backend.sweep_checks();
     }
 
     pub fn status(&self) -> SandboxStatus {
