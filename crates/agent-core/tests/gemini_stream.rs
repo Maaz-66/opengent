@@ -356,3 +356,30 @@ data: {"interaction":{"status":"completed"},"event_type":"interaction.completed"
         requests[1]
     );
 }
+
+/// No total limit: only silence ends a reply (#285).
+#[tokio::test]
+async fn a_long_reply_is_not_cut_off_while_data_arrives() {
+    let server = common::serve_slowly(TEXT_BODY).await;
+    let mut config = GeminiConfig::new("t", format!("{}/v1", server.origin));
+    config.idle_timeout = common::SLOW_IDLE;
+    let provider = GeminiProvider::new(config, agent_core::http::client().unwrap());
+    let started = std::time::Instant::now();
+    let c = common::collect(&provider, &request()).await;
+    assert_eq!(c.err, None);
+    assert!(c.done.is_some());
+    assert!(
+        started.elapsed() > common::SLOW_IDLE * 4,
+        "too fast to prove anything"
+    );
+}
+
+/// The reply ends with its last event, not with the connection.
+#[tokio::test]
+async fn a_finished_reply_ends_while_the_connection_stays_open() {
+    let (origin, _closed) = common::serve_open(TEXT_BODY).await;
+    let config = GeminiConfig::new("t", format!("{}/v1", origin));
+    let provider = GeminiProvider::new(config, agent_core::http::client().unwrap());
+    let c = common::collect_open(&provider, &request()).await;
+    assert!(c.usage.is_some());
+}

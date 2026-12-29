@@ -60,8 +60,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::common::{
     announceable, arguments_object, extract_error_message, finish_arguments, map_transport,
-    own_opaque as opaque_of, pump_sse, push_bounded, read_json, secret_header, send_checked,
-    spawn_stream, status_error, str_at, ArgumentBudget, CallIds, StreamEnd,
+    own_opaque as opaque_of, pump_sse, push_bounded, read_json, request_timeout, secret_header,
+    send_checked, spawn_stream, status_error, str_at, ArgumentBudget, CallIds, StreamEnd,
 };
 use super::sse::SseEvent;
 use super::{
@@ -110,10 +110,6 @@ impl AnthropicConfig {
             api_key: None,
             idle_timeout: Duration::from_secs(180),
         }
-    }
-
-    fn request_timeout(&self) -> Duration {
-        super::common::request_timeout(self.idle_timeout)
     }
 
     /// Whether the server is known to take the top-level `cache_control` field.
@@ -199,11 +195,9 @@ fn build_request(
     http: &reqwest::Client,
     method: reqwest::Method,
     url: String,
-    timeout: Duration,
 ) -> reqwest::RequestBuilder {
     let mut req = http
         .request(method, url)
-        .timeout(timeout)
         .header("anthropic-version", API_VERSION)
         .header("anthropic-beta", BETA_FLAGS);
     if let Some(key) = &config.api_key {
@@ -238,13 +232,7 @@ impl AnthropicProvider {
     }
 
     fn request(&self, method: reqwest::Method, url: String) -> reqwest::RequestBuilder {
-        build_request(
-            &self.config,
-            &self.http,
-            method,
-            url,
-            self.config.request_timeout(),
-        )
+        build_request(&self.config, &self.http, method, url)
     }
 
     /// Builds the `messages.create` body. Pure, so the block mapping is unit-tested.
@@ -460,7 +448,8 @@ impl ModelProvider for AnthropicProvider {
             let resp = send_checked(req, &config.base_url, config.idle_timeout).await?;
             let mut state = StreamState::default();
             let end = pump_sse(resp, config.idle_timeout, &cancel, &tx, |ev, out| {
-                state.handle(ev, out)
+                state.handle(ev, out)?;
+                Ok(state.finished)
             })
             .await?;
             if end == StreamEnd::Eof && !state.finished {
@@ -486,6 +475,7 @@ impl ModelProvider for AnthropicProvider {
                 }
                 let resp = self
                     .request(reqwest::Method::GET, url.into())
+                    .timeout(request_timeout(self.config.idle_timeout))
                     .send()
                     .await
                     .map_err(|e| map_transport(&self.config.base_url, e))?;

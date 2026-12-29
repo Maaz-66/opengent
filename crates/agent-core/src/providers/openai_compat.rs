@@ -140,8 +140,7 @@ impl OpenAiCompatProvider {
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
         let mut req = self
             .http
-            .request(method, format!("{}{path}", self.config.base_url))
-            .timeout(request_timeout(self.config.idle_timeout));
+            .request(method, format!("{}{path}", self.config.base_url));
         if let Some(key) = &self.config.api_key {
             req = req.bearer_auth(key);
         }
@@ -168,6 +167,7 @@ impl OpenAiCompatProvider {
     async fn fetch_models_doc(&self) -> Result<Value> {
         let resp = self
             .request(reqwest::Method::GET, "/models")
+            .timeout(request_timeout(self.config.idle_timeout))
             .send()
             .await
             .map_err(|e| map_transport(&self.config.base_url, e))?;
@@ -661,10 +661,10 @@ async fn run_stream(
     let end = pump_sse(resp, config.idle_timeout, &cancel, tx, |ev, out| {
         if ev.data.trim() == "[DONE]" {
             saw_done = true;
-            return Ok(());
+            return Ok(true);
         }
         let Ok(parsed) = serde_json::from_str::<Chunk>(&ev.data) else {
-            return Ok(()); // tolerate keep-alive / vendor extensions we don't model
+            return Ok(false); // tolerate keep-alive / vendor extensions we don't model
         };
         if let Some(err) = parsed.error {
             return Err(Error::Provider(
@@ -700,7 +700,7 @@ async fn run_stream(
                 cache_write_tokens: None,
             });
         }
-        Ok(())
+        Ok(false)
     })
     .await?;
     if end == StreamEnd::Abandoned {

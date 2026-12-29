@@ -22,8 +22,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::common::{
     announceable, arguments_object, extract_error_message, finish_arguments, is_chat_model,
-    map_transport, own_opaque as opaque_of, pump_sse, push_bounded, read_json, send_checked,
-    spawn_stream, status_error, str_at, ArgumentBudget, CallIds, StreamEnd,
+    map_transport, own_opaque as opaque_of, pump_sse, push_bounded, read_json, request_timeout,
+    send_checked, spawn_stream, status_error, str_at, ArgumentBudget, CallIds, StreamEnd,
 };
 use super::sse::SseEvent;
 use super::{
@@ -83,10 +83,6 @@ impl GeminiConfig {
             idle_timeout: Duration::from_secs(180),
         }
     }
-
-    fn request_timeout(&self) -> Duration {
-        super::common::request_timeout(self.idle_timeout)
-    }
 }
 
 pub struct GeminiProvider {
@@ -100,11 +96,9 @@ fn build_request(
     http: &reqwest::Client,
     method: reqwest::Method,
     url: String,
-    timeout: Duration,
 ) -> reqwest::RequestBuilder {
     let mut req = http
         .request(method, url)
-        .timeout(timeout)
         .header("Api-Revision", API_REVISION);
     if let Some(key) = &config.api_key {
         req = super::common::secret_header(req, "x-goog-api-key", key);
@@ -118,13 +112,7 @@ impl GeminiProvider {
     }
 
     fn request(&self, method: reqwest::Method, url: String) -> reqwest::RequestBuilder {
-        build_request(
-            &self.config,
-            &self.http,
-            method,
-            url,
-            self.config.request_timeout(),
-        )
+        build_request(&self.config, &self.http, method, url)
     }
 
     /// Builds the `interactions.create` body. Pure, so the step mapping is unit-tested.
@@ -359,6 +347,7 @@ impl ModelProvider for GeminiProvider {
                 }
                 let resp = self
                     .request(reqwest::Method::GET, url.into())
+                    .timeout(request_timeout(self.config.idle_timeout))
                     .send()
                     .await
                     .map_err(|e| map_transport(&self.config.base_url, e))?;
@@ -416,7 +405,7 @@ async fn run_interactions(
     cancel: CancellationToken,
 ) -> Result<()> {
     let request = |method, url: String| {
-        build_request(config, http, method, url, config.request_timeout())
+        build_request(config, http, method, url)
             .header(reqwest::header::ACCEPT, "text/event-stream")
     };
     /// `GET /interactions/{id}?stream=true&last_event_id=…`; the id is a path segment, so
@@ -447,12 +436,13 @@ async fn run_interactions(
         let end = match send_checked(req, &config.base_url, config.idle_timeout).await {
             Ok(resp) => {
                 match pump_sse(resp, config.idle_timeout, &cancel, tx, |ev, out| {
-                    state.handle(ev, out)
+                    state.handle(ev, out)?;
+                    Ok(state.status.is_some())
                 })
                 .await
                 {
                     Ok(StreamEnd::Abandoned) => return Ok(()),
-                    Ok(StreamEnd::Eof) => state.end_of_stream()?,
+                    Ok(StreamEnd::Complete | StreamEnd::Eof) => state.end_of_stream()?,
                     // The server's own `error` event is a verdict, not a dropped connection.
                     Err(e) if state.failed => return Err(e),
                     // Idle timeout / transport error mid-stream: resume like a dropped connection.
@@ -808,7 +798,8 @@ impl StreamState {
         self.last_event_id = None;
     }
 
-    /// The connection closed: either a terminal outcome or a signal to recover.
+    /// The interaction completed or the connection closed: either a terminal outcome or a
+    /// signal to recover.
     fn end_of_stream(&mut self) -> Result<End> {
         let Some(status) = self.status.take() else {
             return Ok(End::Resume);

@@ -261,8 +261,7 @@ impl OpenAiProvider {
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
         let mut req = self
             .http
-            .request(method, format!("{}{path}", self.config.base_url))
-            .timeout(request_timeout(self.config.idle_timeout));
+            .request(method, format!("{}{path}", self.config.base_url));
         if let Some(key) = &self.config.api_key {
             req = req.bearer_auth(key);
         }
@@ -435,7 +434,8 @@ impl ModelProvider for OpenAiProvider {
             let resp = send_checked(req, &config.base_url, config.idle_timeout).await?;
             let mut state = StreamState::new(config.dialect);
             let end = pump_sse(resp, config.idle_timeout, &cancel, &tx, |ev, out| {
-                state.handle(ev, out)
+                state.handle(ev, out)?;
+                Ok(state.finished)
             })
             .await?;
             if end == StreamEnd::Eof && !state.finished {
@@ -452,6 +452,7 @@ impl ModelProvider for OpenAiProvider {
         Box::pin(async move {
             let resp = self
                 .request(reqwest::Method::GET, self.config.dialect.models_path)
+                .timeout(request_timeout(self.config.idle_timeout))
                 .send()
                 .await
                 .map_err(|e| map_transport(&self.config.base_url, e))?;
