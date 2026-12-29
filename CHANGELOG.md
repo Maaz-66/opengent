@@ -16,6 +16,10 @@ under *Unreleased*.
 
 ### Changed
 
+- **Chat**: while a model writes a tool call, the reply now says so (*Creating canvas…*,
+  *Writing file…*) instead of looking stuck on **Thinking…**, and three dots show that it is
+  still working after a tool's result. `opengent run --json` has a new `tool_call_started`
+  event for it (#212).
 - **Chat**: each request now repeats the one before it exactly and adds what is new, so
   providers that cache prompts can reuse more of a long chat, and newer Claude models keep
   their reasoning from turn to turn. Long tool results are no longer cut to 2,000 characters
