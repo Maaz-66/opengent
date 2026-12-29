@@ -30,6 +30,14 @@ under *Unreleased*.
   their reasoning from turn to turn. Long tool results are no longer cut to 2,000 characters
   on the next message. When a chat outgrows the model, old tool results and images are
   reduced before any message is left out, in larger and rarer steps (#155).
+- **Chat**: granting a folder, allowing a domain, turning off a tool or continuing a scheduled
+  chat yourself no longer changes the start of every later request, so providers can keep
+  reusing what they cached. The model is told about the change with your next message
+  instead (#156).
+- **Platform**: the chat database is upgraded the first time this version opens it. Earlier
+  versions can't open it afterwards (#156).
+- **Tools**: when more than 32 tools are loaded on demand, the least recently used are unloaded
+  down to 24 at once, instead of one with every new tool (#156).
 
 ### Fixed
 
@@ -37,6 +45,14 @@ under *Unreleased*.
   longer show them to the model as separate steps (#155).
 - **Tools**: when tools load on demand and the limit of 32 loaded tools is reached, using a
   built-in tool no longer makes the next message forget one of the loaded ones (#155).
+- **Tools**: a tool the model keeps calling during a long reply now counts as used, so it is no
+  longer unloaded before tools it stopped using (#156).
+- **Agents**: a model that takes over as an agent's fallback and can't use tools is now told
+  that it has none, also about folders and tools mentioned earlier in the chat (#156).
+- **Chat**: if a chat can't be read while a message is being sent, the reply is marked failed
+  instead of leaving the chat busy until the app restarts (#156).
+- **Commands**: models are no longer told that a domain is allowed when *Blocked domains* closes
+  it, nor that they have tools when all of them are turned off (#156).
 
 ## 0.5.1 — 2026-12-28
 
