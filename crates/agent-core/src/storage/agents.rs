@@ -435,6 +435,25 @@ pub fn set_schedule_result(
     Ok(())
 }
 
+/// Records that the run in `chat` was stopped at its time limit. Only on the schedule whose
+/// last outcome is still that run: a later due time may have been handled since. Returns
+/// whether a schedule changed.
+pub fn set_schedule_timed_out(conn: &Connection, chat: ChatId) -> Result<bool> {
+    let n = conn
+        .execute(
+            "UPDATE agent_schedules SET last_outcome = ?2, updated_at = ?3
+             WHERE last_chat_id = ?1
+               AND json_extract(last_outcome, '$.kind') IN ('ran', 'manual', 'caught_up')",
+            params![
+                chat.to_string(),
+                json(&ScheduleOutcome::TimeLimit)?,
+                now_ms()
+            ],
+        )
+        .map_err(sql_err)?;
+    Ok(n > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -638,6 +657,27 @@ mod tests {
         assert_eq!(s3.last_chat_id, Some(chat.id));
         assert!(s3.last_run_at.is_some());
         assert_eq!(chat.schedule_id, Some(s.id));
+
+        // A run stopped at its time limit says so, unless something newer happened.
+        let outcome = || get_schedule(&c, s.id).unwrap().last_outcome.unwrap();
+        let other = create_chat_with(&c, "older run", Some(a.id), Some(s.id)).unwrap();
+        assert!(!set_schedule_timed_out(&c, other.id).unwrap());
+        assert_eq!(outcome(), ScheduleOutcome::Ran, "not the last run");
+        for started in [
+            ScheduleOutcome::Ran,
+            ScheduleOutcome::Manual,
+            ScheduleOutcome::CaughtUp { missed_at: 1 },
+        ] {
+            set_schedule_result(&c, s.id, &started, Some(chat.id)).unwrap();
+            let last_run_at = get_schedule(&c, s.id).unwrap().last_run_at;
+            assert!(set_schedule_timed_out(&c, chat.id).unwrap());
+            assert_eq!(outcome(), ScheduleOutcome::TimeLimit, "{started:?}");
+            assert_eq!(get_schedule(&c, s.id).unwrap().last_run_at, last_run_at);
+        }
+        let skipped = ScheduleOutcome::Skipped { missed_at: 1 };
+        advance_schedule(&c, s.id, Some(now + 2_000_000), &skipped, false).unwrap();
+        assert!(!set_schedule_timed_out(&c, chat.id).unwrap());
+        assert_eq!(outcome(), skipped);
 
         // Finishing (no next run) disables.
         advance_schedule(&c, s.id, None, &ScheduleOutcome::Ran, true).unwrap();
