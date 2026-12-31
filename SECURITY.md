@@ -79,8 +79,9 @@ matter:
   is re-tested before shipping (see [docs/releasing.md](docs/releasing.md)), and a kernel
   bug that breaks Seatbelt itself is Apple's to fix (report it to us too).
 - What the Windows sandbox allows by design: reading Windows, `Program Files`,
-  `Program Files (x86)` and `ProgramData`; reading (not writing) the whole registry,
-  `HKEY_CURRENT_USER` included — both can hold tokens, license keys and saved sessions, which
+  `Program Files (x86)` and `ProgramData`; reading (not writing) a python.org Python installed
+  only for you, with everything in its folder except `pip.ini`; reading (not writing) the
+  whole registry, `HKEY_CURRENT_USER` included — both can hold tokens, license keys and saved sessions, which
   a command can print into the chat; writing git's hooks and configuration in the
   repositories of read-write granted folders it doesn't protect — one a command creates, one
   past the search's depth or folder limit or in a skipped folder, and an entry that was

@@ -105,7 +105,13 @@ Contributor guidelines: see CONTRIBUTING.md. Security scope: SECURITY.md.
   launch's `LOCALAPPDATA`: `shell_launch`'s script sets them back and `mxc::ContainerFolders` removes the folder after, #217;
   after a killed app (#146), `NativeTools::sweep_command_leftovers` does, called by a host only in
   `Db::open_root_with`'s `recover` (alone on the data root, lock still exclusive), and only for folders holding nothing but what a container's start makes;
-  `warm_sandbox` also sweeps the probes' folders in the temp dir once an hour old. The relay is created in its
+  `warm_sandbox` also sweeps the probes' folders in the temp dir once an hour old. `mxc/python.rs` (#147), called by
+  `confine` only, offers each command the user's python.org installs (real folders, known names) and appends the newest
+  to `PATH`, never first (the user's own order holds) and without `Scripts` (`pip` could be another Python's). They are
+  `Nested` grants, not policy ones: `AppData` stays denied whole, so no name in it shows and none of `MAX_HIDDEN` is
+  used, and `pip.ini` is denied. The guard check also proves nested grants hold (`Support::nested`), else none is made.
+  A missing Python is explained in the command's result (`command::python_note`), not the prompt, which can't change
+  during a chat. Its live test takes another install through `OPENGENT_TEST_LOCAL_APPDATA`. The relay is created in its
   kill-on-close job, never assigned to it afterwards).
   Otherwise `NullBackend` from `Sandbox::platform`. No `crate::` deps, so it builds without the `mcp` feature. The unsandboxed switch changes only through `SettingsStore::set_unsandboxed_commands`
   (the app's `set_unsandboxed_commands` after a native dialog), never `update`.
