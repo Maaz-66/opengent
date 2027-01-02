@@ -318,9 +318,8 @@ a reply shows how much was cached (`total_cached_tokens`).
 **Limits.** AI Studio API keys only — no Vertex AI, OAuth or application default
 credentials. Google's built-in tools (Search, code execution, URL context) and structured
 output aren't offered. Thinking level is the server default. A resumed stream may briefly
-repeat text already shown. Short prompts aren't cached implicitly: the minimum prefix is 1,024 tokens 
-on Gemini 2.5 Flash, 2,048 on Gemini 2.5 Pro, and 4,096 on Gemini 3+ models.
-Explicit cached content (`cached Contents`) isn't used so nothing is stored server-side beyond the request.
+repeat text already shown. Short prompts aren't cached implicitly: the minimum prefix is 2,048 tokens
+on Gemini 2.5 models and 4,096 on Gemini 3 and 4. Explicit cached content (`cachedContents`) isn't used.
 
 
 #### Anthropic
