@@ -200,13 +200,14 @@ createServer(async (req, res) => {
     `## Mock Gemini reply from \`${model}\`\n\nYou said:\n\n> ${userText}${imageNote}${toolNote}\n\n` +
     `Replayed ${replayed} thought step(s) and ${input.filter((s) => s.type === "function_call").length} call(s) — all signatures valid.`;
   await streamText(reply);
-send("interaction.completed", {
-interaction: {
-status: "completed",
-usage: { ...inputUsage, total_output_tokens: words(reply).length, total_thought_tokens: 9 },
-},
-});
-res.end();
+  send("interaction.completed", {
+    interaction: {
+      status: "completed",
+      usage: { ...inputUsage, total_output_tokens: words(reply).length, total_thought_tokens: 9 },
+    },
+  });
+  res.end();
 }).listen(port, "127.0.0.1", () =>
-console.log(mock Gemini server on http://localhost:${port}/v1 (models: ${models.map((m) => m.name.slice(7)).join(", ")}; key "bad" is rejected)),
+  console.log(`mock Gemini server on http://localhost:${port}/v1 (models: ${models.map((m) => m.name.slice(7)).join(", ")}; key "bad" is rejected)`),
 );
+
